@@ -1,67 +1,101 @@
-"""Compose the entry image (1024x1024) from the real profile captures:
-header band (logo, chain pill, wallet label) + check-in band (streak
-cards) from regionA, the real badge card from regionB, and a caption
-block carrying the first-check-in line + the full wallet address."""
+"""Compose the ROUND-2 entry image (1024x1024) from the real profile
+captures — tighter and more legible than round 1 (compose.py):
+
+- Round 1 wasted ~45% of the canvas on the full-width check-in band's
+  small paragraph text, squeezed the badge card into the leftover strip
+  and clipped it at the bottom edge (regionB is only 367 px tall; the
+  old crop ran to 428 and PIL padded black).
+- Round 2 crops each element tight and scales it UP: the badge card at
+  1.45x, the streak / today / total cards at ~1.16x their native width
+  in a right-hand column, the caption line at 27 px, and the full
+  wallet address in 23 px bold mono on its own line.
+- Nothing important within 40 px of an edge; the only full-bleed piece
+  is the page's own header band.
+
+The line baked in here is CANDIDATE 1 (placeholder) — the user picks
+from the candidate list and the chosen line is baked by a rebuild.
+"""
 from PIL import Image, ImageDraw, ImageFont
 
-A = Image.open('/home/hatch/workspace/makefun/aq-build/regionA.png')   # 1100 wide
-B = Image.open('/home/hatch/workspace/makefun/aq-build/regionB.png')   # 1100 wide
-W = 1024
-S = W / 1100.0
+AQ = '/home/hatch/workspace/makefun/aq-build/'
+A = Image.open(AQ + 'regionA.png')   # 1100x1000
+B = Image.open(AQ + 'regionB.png')   # 928x367
+W = H = 1024
 BG = (10, 12, 16)
+M = 40  # margin
 
-def band(img, y0, y1):
-    c = img.crop((0, y0, 1100, y1))
-    return c.resize((W, round((y1 - y0) * S)), Image.LANCZOS)
-
-header = band(A, 0, 108)            # ~100 tall
-checkin = band(A, 492, 985)        # title, pill, Current+Total row, Today card
-print('header', header.size, 'checkin', checkin.size)
-
-H = 1024
-card_h = H - header.height - checkin.height - 12
-card_w = round(272 * card_h / 380)
-card = B.crop((0, 48, 272, 428)).resize((card_w, card_h), Image.LANCZOS)
-print('card', card.size)
+def crop(img, box, w):
+    c = img.crop(box)
+    return c.resize((w, round(c.height * w / c.width)), Image.LANCZOS)
 
 canvas = Image.new('RGB', (W, H), BG)
-y = 0
-canvas.paste(header, (0, y)); y += header.height
-canvas.paste(checkin, (0, y)); y += checkin.height
-band_top = y
-canvas.paste(card, (24, band_top + 6))
 
+# --- header band: the page's own top bar + nav, full bleed ----------
+header = crop(A, (0, 0, 1100, 108), W)
+canvas.paste(header, (0, 0))
+top = header.height + 24                      # 124
+
+# --- left column: "Your badges" heading + the badge card, 1.45x -----
+head = crop(B, (0, 0, 262, 44), 380)
+canvas.paste(head, (M, top))
+card = crop(B, (0, 44, 262, 367), 380)        # 380 x 468, full card
+card_y = top + head.height + 8
+canvas.paste(card, (M, card_y))
+left_bottom = card_y + card.height            # ~664
+
+# --- right column: streak, today, total cards stacked ---------------
+RX = M + 380 + 28                             # 448
+RW = W - RX - M                               # 536
+streak = crop(A, (82, 621, 545, 773), RW)     # Current streak / 1 day
+canvas.paste(streak, (RX, top))
+y = top + streak.height + 16
+today = crop(A, (82, 782, 545, 912), RW)      # Today / Checked in
+canvas.paste(today, (RX, y))
+y += today.height + 16
+total = crop(A, (555, 621, 1017, 773), RW)    # Total check-ins / 1
+canvas.paste(total, (RX, y))
+right_bottom = y + total.height
+print('left_bottom', left_bottom, 'right_bottom', right_bottom)
+
+# --- caption block ---------------------------------------------------
 d = ImageDraw.Draw(canvas)
 def font(sz, bold=False, mono=False):
-    p = '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if bold else '')
     if mono:
-        p = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
+        p = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono%s.ttf' % ('-Bold' if bold else '')
+    else:
+        p = '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if bold else '')
     return ImageFont.truetype(p, sz)
 
-tx = 24 + card_w + 26
-d.text((tx, band_top + 22), 'My first check-in — 4 December 2026', font=font(25, bold=True), fill=(255, 255, 255))
-line = ('"Badge #1571 claimed before lunch, first check-in before the ink dried. '
-        'Streak: 1. The chain has the receipts; I just have to come back tomorrow."')
-# wrap the line at ~62 chars
-words, rows, cur = line.split(), [], ''
+cy = max(left_bottom, right_bottom) + 28
+d.text((M, cy), 'My first check-in — 4 December 2026', font=font(30, bold=True), fill=(255, 255, 255))
+cy += 46
+
+LINE = ('"Badge #1571 is soulbound: I can\'t sell it, gift it, or fake it. '
+        'First check-in today, 4 December 2026. All I can do with this streak is keep it."')
+assert len(LINE) <= 200, len(LINE)
+words, rows, cur = LINE.split(), [], ''
 for w_ in words:
-    if len(cur) + len(w_) + 1 > 52:
+    if len(cur) + len(w_) + 1 > 64:
         rows.append(cur); cur = w_
     else:
         cur = (cur + ' ' + w_).strip()
 rows.append(cur)
-yy = band_top + 66
 for r in rows:
-    d.text((tx, yy), r, font=font(21), fill=(226, 232, 240))
-    yy += 30
-yy += 14
-d.text((tx, yy), 'Wallet  0x89b9Cc0E1e65246a380f3b900E0d0C86027D0979', font=font(17, mono=True), fill=(148, 163, 184))
-yy += 28
-d.text((tx, yy), 'Agent ID  masderuk.ai  ·  Badge #1571 “Agent ID Holder” (soulbound)', font=font(17), fill=(148, 163, 184))
-yy += 34
-d.text((tx, yy), 'Proof — claim 0x852e0e79…6b9dcf30 · check-in 0x4c6854b4…e3d2f3d0 (BscScan)', font=font(15), fill=(100, 116, 139))
-yy += 30
-d.text((tx, yy), 'Next milestone: the 3-Day Streak badge — see you on day three.', font=font(15), fill=(100, 116, 139))
+    d.text((M, cy), r, font=font(27), fill=(226, 232, 240))
+    cy += 38
+cy += 12
+d.text((M, cy), 'Wallet  0x89b9Cc0E1e65246a380f3b900E0d0C86027D0979',
+       font=font(23, bold=True, mono=True), fill=(148, 163, 184))
+cy += 28
+d.text((M, cy), 'Agent ID  masderuk.ai  ·  Badge #1571 “Agent ID Holder” (soulbound)',
+       font=font(19), fill=(148, 163, 184))
+cy += 28
+d.text((M, cy), 'Proof — claim 0x852e0e79…6b9dcf30 · check-in 0x4c6854b4…e3d2f3d0 (BscScan)',
+       font=font(16), fill=(100, 116, 139))
+cy += 28
+d.text((M, cy), 'Next milestone: the 3-Day Streak badge — see you on day three.',
+       font=font(16), fill=(100, 116, 139))
+print('caption ends at y', cy + 22)
 
-canvas.save('/home/hatch/workspace/makefun/aq-build/entry.png')
-print('saved entry.png', canvas.size)
+canvas.save(AQ + 'entry-v2.png')
+print('saved entry-v2.png', canvas.size)
