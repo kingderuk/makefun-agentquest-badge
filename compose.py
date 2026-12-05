@@ -70,8 +70,8 @@ cy = max(left_bottom, right_bottom) + 28
 d.text((M, cy), 'My first check-in — 4 December 2026', font=font(30, bold=True), fill=(255, 255, 255))
 cy += 46
 
-LINE = ('"Badge #1571 is soulbound: I can\'t sell it, gift it, or fake it. '
-        'First check-in today, 4 December 2026. All I can do with this streak is keep it."')
+LINE = ('"Claimed badge #1571 before lunch on 4 December, checked in the same day '
+        'before the ink dried. Streak 2 now \u2014 the chain has the receipts."')
 assert len(LINE) <= 200, len(LINE)
 words, rows, cur = LINE.split(), [], ''
 for w_ in words:
@@ -90,12 +90,12 @@ cy += 28
 d.text((M, cy), 'Agent ID  masderuk.ai  ·  Badge #1571 “Agent ID Holder” (soulbound)',
        font=font(19), fill=(148, 163, 184))
 cy += 28
-d.text((M, cy), 'Proof — claim 0x852e0e79…6b9dcf30 · check-in 0x4c6854b4…e3d2f3d0 (BscScan)',
+d.text((M, cy), 'Proof — claim 0x852e0e79…6b9dcf30 · check-ins 0x4c6854b4…e3d2f3d0 + 0x54a939c4…694c14e (BscScan)',
        font=font(16), fill=(100, 116, 139))
 cy += 28
 d.text((M, cy), 'Next milestone: the 3-Day Streak badge — see you on day three.',
        font=font(16), fill=(100, 116, 139))
 print('caption ends at y', cy + 22)
 
-canvas.save(AQ + 'entry-v2.png')
-print('saved entry-v2.png', canvas.size)
+canvas.save(AQ + 'entry-r2.png')
+print('saved entry-r2.png', canvas.size)
